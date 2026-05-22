@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Boarding-Observer (Gate Zufluss/Abfluss)</title>
+  <style>
+    :root{
+      --bg:#0b1220; --card:#111a2e; --card2:#0f1730; --text:#e6e9f2; --muted:#a7b0c5;
+      --accent:#4cc9f0; --good:#5eead4; --bad:#fb7185; --warn:#fbbf24; --line:#223055;
+      --btn:#1a2647; --btn2:#162040;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    body{margin:0; font-family:var(--sans); background:linear-gradient(160deg,#071026, #0b1220 35%, #0b1220); color:var(--text);}
+    header{padding:14px 18px; border-bottom:1px solid var(--line); background:rgba(17,26,46,.65); backdrop-filter: blur(10px); position:sticky; top:0; z-index:2;}
+    header h1{font-size:16px; margin:0; letter-spacing:.2px; display:flex; align-items:center; gap:10px;}
+    header .pill{font-size:12px; color:var(--muted); border:1px solid var(--line); padding:3px 10px; border-radius:999px;}
+
+    .grid{display:grid; grid-template-columns: 320px 1fr; gap:14px; padding:14px;}
+    @media (max-width: 980px){ .grid{grid-template-columns: 1fr;}}
+
+    .card{background:linear-gradient(180deg, rgba(17,26,46,.95), rgba(13,20,40,.95)); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow: 0 12px 40px rgba(0,0,0,.35);}
+    .card h2{margin:0 0 10px 0; font-size:13px; color:var(--muted); font-weight:600; letter-spacing:.3px; text-transform:uppercase;}
+
+    label{display:block; font-size:12px; color:var(--muted); margin:10px 0 6px;}
+    input, select, textarea{width:100%; box-sizing:border-box; padding:10px 11px; border-radius:12px; border:1px solid var(--line); background:rgba(6,10,22,.55); color:var(--text); outline:none;}
+    input:focus, textarea:focus, select:focus{border-color:rgba(76,201,240,.7); box-shadow:0 0 0 3px rgba(76,201,240,.15)}
+    textarea{min-height:70px; resize:vertical;}
+
+    .row{display:grid; grid-template-columns: 1fr 1fr; gap:10px;}
+    .row3{display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px;}
+
+    .btns{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;}
+    button{border:1px solid var(--line); background:linear-gradient(180deg, var(--btn), var(--btn2)); color:var(--text);
+      padding:10px 12px; border-radius:12px; cursor:pointer; font-weight:600; letter-spacing:.2px;}
+    button:hover{border-color:rgba(76,201,240,.5)}
+    button:active{transform: translateY(1px)}
+    .primary{border-color:rgba(76,201,240,.55);}
+    .good{border-color:rgba(94,234,212,.55);}
+    .bad{border-color:rgba(251,113,133,.55);}
+    .ghost{background:transparent;}
+
+    .sessions{display:flex; flex-direction:column; gap:8px;}
+    .sessionItem{padding:10px 11px; border-radius:14px; border:1px solid var(--line); background:rgba(6,10,22,.35);
+      cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px;}
+    .sessionItem:hover{border-color:rgba(76,201,240,.45)}
+    .sessionItem.active{border-color:rgba(76,201,240,.85); box-shadow:0 0 0 3px rgba(76,201,240,.12)}
+    .sessionMeta{display:flex; flex-direction:column; gap:2px; min-width:0}
+    .sessionMeta .top{font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+    .sessionMeta .sub{font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+    .badge{font-family:var(--mono); font-size:12px; padding:4px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted);}
+
+    .bigActions{display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px; margin-top:10px;}
+    @media (max-width: 980px){ .bigActions{grid-template-columns: 1fr;}}
+    .bigActions button{padding:14px 14px; border-radius:16px; font-size:14px; display:flex; align-items:center; justify-content:space-between; gap:10px;}
+    .bigActions kbd{font-family:var(--mono); font-size:12px; border:1px solid var(--line); border-bottom-color:rgba(255,255,255,.18);
+      background:rgba(255,255,255,.04); border-radius:8px; padding:2px 8px;}
+
+    .stats{display:grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap:10px; margin-top:12px;}
+    @media (max-width: 980px){ .stats{grid-template-columns: 1fr 1fr;}}
+    .stat{border:1px solid var(--line); border-radius:14px; padding:10px 12px; background:rgba(6,10,22,.3)}
+    .stat .v{font-size:20px; font-weight:800; letter-spacing:.3px;}
+    .stat .k{font-size:12px; color:var(--muted); margin-top:2px;}
+
+    table{width:100%; border-collapse:collapse; overflow:hidden; border-radius:14px; border:1px solid var(--line);}
+    th, td{padding:9px 10px; border-bottom:1px solid rgba(34,48,85,.65); font-size:12px;}
+    th{color:var(--muted); text-align:left; font-weight:700; background:rgba(6,10,22,.35); position:sticky; top:0;}
+    tr:hover td{background:rgba(76,201,240,.06)}
+    .mono{font-family:var(--mono)}
+    .muted{color:var(--muted)}
+    .right{ text-align:right }
+
+    .footerHint{margin-top:10px; font-size:12px; color:var(--muted); line-height:1.35}
+    .toast{position:fixed; right:14px; bottom:14px; background:rgba(17,26,46,.95); border:1px solid var(--line); color:var(--text);
+      padding:10px 12px; border-radius:14px; box-shadow:0 12px 40px rgba(0,0,0,.35); display:none; max-width: 420px;}
+    .toast.show{display:block; animation: pop .18s ease-out}
+    @keyframes pop{from{transform:translateY(8px); opacity:.0} to{transform:translateY(0); opacity:1}}
+  
+    /* PRO Final: Bottom thumb counters with safe-area & sunlight contrast */
+    :root{
+      --safeBottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+      --safeSide: 22px;
+    }
+    .sideCounter{
+      position:fixed;
+      bottom: calc(var(--safeBottom) + 6px);
+      z-index:1000;
+      padding:70px 60px;
+      border-radius:26px;
+      font-size:64px;
+      font-weight:900;
+      letter-spacing:.3px;
+      background:rgba(8,12,24,.92);
+      border:4px solid var(--line);
+      cursor:pointer;
+      user-select:none;
+      touch-action:manipulation;
+      box-shadow: 0 10px 34px rgba(0,0,0,.55);
+      backdrop-filter: blur(10px);
+    }
+    .sideCounter:active{transform: translateY(1px) scale(0.99);} 
+    .sideCounter .lbl{display:block; font-size:14px; letter-spacing:.6px; text-transform:uppercase; color:var(--muted); margin-top:10px; font-weight:800;}
+    .sideCounter.flashGood{box-shadow:0 0 0 10px rgba(94,234,212,.28), 0 10px 34px rgba(0,0,0,.55);} 
+    .sideCounter.flashBad{box-shadow:0 0 0 10px rgba(251,113,133,.28), 0 10px 34px rgba(0,0,0,.55);} 
+    .sideLeft{left: var(--safeSide); border-color: rgba(94,234,212,.85); color: #a7fff2;} 
+    .sideRight{right: var(--safeSide); border-color: rgba(251,113,133,.85); color: #ffd0da;} 
+    @media (max-width: 980px){
+      .sideCounter{padding:54px 44px; font-size:52px; border-width:3px; border-radius:22px;}
+    }
+    @media (max-width: 420px){
+      :root{ --safeSide: 14px; }
+      .sideCounter{padding:44px 34px; font-size:46px;}
+    }
+
+  </style>
+</head>
+<body>
+  <header>
+    <h1>
+      Boarding-Observer <span class="pill">Tastatur/Touch: <b>←</b>=PAX IN · <b>→</b>=PAX OUT · <b>Z</b>=Undo · <b>E</b>=CSV</span>
+    </h1>
+  </header>
+
+  <div class="grid">
+
+    <section class="card" aria-label="Sessions">
+      <h2>Beobachtungen (Gates/Flüge)</h2>
+
+      <div class="row">
+        <div>
+          <label>Gate</label>
+          <input id="gate" placeholder="z.B. G12" />
+        </div>
+        <div>
+          <label>Flug (optional)</label>
+          <input id="flight" placeholder="z.B. OS123" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Datum (optional)</label>
+          <input id="date" type="date" />
+        </div>
+        <div>
+          <label>Beobachter:in</label>
+          <input id="observer" placeholder="Name" />
+        </div>
+      </div>
+
+      <label>Notiz (optional)</label>
+      <textarea id="sessionNote" placeholder="z.B. Boardingstart 12:05, Sonderlage etc."></textarea>
+
+      <div class="btns">
+        <button class="primary" id="addSessionBtn">+ Neue Beobachtung starten</button>
+        <button class="ghost" id="exportAllBtn">Export ALL (CSV)</button>
+        <button class="ghost" id="backupBtn">Backup (JSON)</button>
+        <button class="ghost" id="restoreBtn">Restore (JSON)</button>
+        <input id="restoreFile" type="file" accept="application/json" style="display:none" />
+      </div>
+
+      <div style="margin-top:14px" class="sessions" id="sessions"></div>
+
+      <div class="footerHint">
+        <b>Hinweis:</b> Das Tool speichert automatisch im Browser (Local Storage). Für "reinen" Datei-Start (file://) ist das Browser-Verhalten je nach Gerät/Browsereinstellungen unterschiedlich.
+        Für reproduzierbare Speicherung empfiehlt sich das Öffnen über einen lokalen Server (z.B. http://localhost) oder als PWA.
+      </div>
+    </section>
+
+    <section class="card" aria-label="Active session">
+      <h2>Aktive Beobachtung</h2>
+
+      <div class="row3">
+        <div>
+          <label>Batch-Größe</label>
+          <input id="batch" type="number" min="1" step="1" value="1" />
+        </div>
+        <div>
+          <label>Trennzeichen (CSV)</label>
+          <select id="delimiter">
+            <option value=";" selected>;</option>
+            <option value=",">,</option>
+            <option value="\t">Tab</option>
+          </select>
+        </div>
+        <div>
+          <label>Auto-Scroll Log</label>
+          <select id="autoscroll">
+            <option value="1" selected>Ein</option>
+            <option value="0">Aus</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="bigActions">
+        <button class="good" id="inBtn"><span>PAX IN</span><kbd>←</kbd></button>
+        <button class="bad" id="outBtn"><span>PAX OUT</span><kbd>→</kbd></button>
+        <button class="primary" id="undoBtn"><span>Undo (letzter Eintrag)</span><kbd>Z</kbd></button>
+      </div>
+
+      <div class="btns" style="margin-top:10px">
+        <button id="exportSessionBtn">Export aktive Session (CSV)</button>
+        <button class="ghost" id="clearSessionBtn">Aktive Session löschen</button>
+        <button class="ghost" id="renameSessionBtn">Gate/Flug ändern</button>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div style="margin-top:12px; max-height: 420px; overflow:auto; border-radius:14px;">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Zeit (lokal)</th>
+              <th class="mono">ISO</th>
+              <th>Event</th>
+              <th class="right">Δ</th>
+              <th class="right">Anwesend</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+
+      <div class="footerHint">
+        <b>Auswertungsidee in Excel:</b> Mit Pivot/PowerPivot nach <span class="mono">Gate</span> & <span class="mono">Zeit</span> (z.B. auf Minuten runden) gruppieren, dann Summen von <span class="mono">Delta</span> als Zufluss/Abfluss und <span class="mono">Anwesend</span> als Bestandskurve.
+      </div>
+    </section>
+
+  </div>
+
+  <div id="paxInBox" class="sideCounter sideLeft" aria-label="PAX IN">0<span class="lbl">PAX IN (←)</span></div>
+<div id="paxOutBox" class="sideCounter sideRight" aria-label="PAX OUT">0<span class="lbl">PAX OUT (→)</span></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  // --- State ---
+  const STORAGE_KEY = "boardingObserver_v1";
+  let state = loadState() || { sessions: [], activeSessionId: null };
+
+  // --- DOM ---
+  const el = (id)=>document.getElementById(id);
+  const sessionsEl = el('sessions');
+  const logBody = el('logBody');
+  const statsEl = el('stats');
+  const toastEl = el('toast');
+
+  // Inputs
+  const gateIn = el('gate');
+  const flightIn = el('flight');
+  const dateIn = el('date');
+  const observerIn = el('observer');
+  const noteIn = el('sessionNote');
+  const batchIn = el('batch');
+  const delimiterIn = el('delimiter');
+  const autoscrollIn = el('autoscroll');
+
+  // Buttons
+  el('addSessionBtn').addEventListener('click', addSessionFromForm);
+  el('inBtn').addEventListener('click', ()=> addEvent(+getBatch()));
+  el('outBtn').addEventListener('click', ()=> addEvent(-getBatch()));
+  el('undoBtn').addEventListener('click', undoLast);
+  el('exportAllBtn').addEventListener('click', ()=> exportCSV({scope:'all'}));
+  el('exportSessionBtn').addEventListener('click', ()=> exportCSV({scope:'active'}));
+  el('clearSessionBtn').addEventListener('click', clearActiveSession);
+  el('renameSessionBtn').addEventListener('click', renameActiveSession);
+  el('backupBtn').addEventListener('click', backupJSON);
+  el('restoreBtn').addEventListener('click', ()=> el('restoreFile').click());
+  el('restoreFile').addEventListener('change', restoreJSON);
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (ev)=>{
+    // ignore when typing
+    const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+    const k = ev.key;
+    if (k === 'ArrowLeft') { ev.preventDefault(); addEvent(+getBatch()); }
+    if (k === 'ArrowRight') { ev.preventDefault(); addEvent(-getBatch()); }
+    if (k.toLowerCase && k.toLowerCase() === 'z') { ev.preventDefault(); undoLast(); }
+    if (k.toLowerCase && k.toLowerCase() === 'e') { ev.preventDefault(); exportCSV({scope:'active'}); }
+    if (k === '+') { bumpBatch(+1); }
+    if (k === '-') { bumpBatch(-1); }
+  });
+
+  // --- Helpers ---
+  function now(){
+    const d = new Date();
+    return {
+      iso: d.toISOString(),
+      local: d.toLocaleString('de-AT', { hour12:false }),
+      epoch: d.getTime()
+    };
+  }
+
+  function uid(){
+    return Math.random().toString(16).slice(2) + "-" + Date.now().toString(16);
+  }
+
+  function getBatch(){
+    const n = parseInt(batchIn.value, 10);
+    return (Number.isFinite(n) && n>0) ? n : 1;
+  }
+
+  function bumpBatch(delta){
+    const n = Math.max(1, getBatch() + delta);
+    batchIn.value = n;
+    toast(`Batch-Größe: ${n}`);
+  }
+
+  function activeSession(){
+    return state.sessions.find(s => s.id === state.activeSessionId) || null;
+  }
+
+  function saveState(){
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      // In some environments (notably file:// in some browsers), localStorage can fail.
+      console.warn('localStorage failed', e);
+    }
+  }
+
+  function loadState(){
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastEl._t);
+    toastEl._t = setTimeout(()=>toastEl.classList.remove('show'), 2200);
+  }
+
+  function clampPresent(x){
+    // Avoid negative present counts
+    return Math.max(0, x);
+  }
+
+  // --- Core actions ---
+  function addSessionFromForm(){
+    const gate = (gateIn.value || '').trim();
+    if(!gate){ toast('Bitte Gate angeben (z.B. G12).'); gateIn.focus(); return; }
+
+    const session = {
+      id: uid(),
+      gate,
+      flight: (flightIn.value || '').trim(),
+      date: dateIn.value || '',
+      observer: (observerIn.value || '').trim(),
+      note: (noteIn.value || '').trim(),
+      created: now(),
+      events: [],
+      present: 0,
+      inCount: 0,
+      outCount: 0
+    };
+    state.sessions.unshift(session);
+    state.activeSessionId = session.id;
+    saveState();
+    render();
+    toast(`Session gestartet: ${session.gate}${session.flight ? ' · '+session.flight : ''}`);
+  }
+
+  function addEvent(delta){
+    const s = activeSession();
+    if(!s){ toast('Keine aktive Session. Bitte zuerst eine Beobachtung starten.'); return; }
+
+    const t = now();
+    // Apply delta one-by-one to preserve event semantics for batch sizes
+    const abs = Math.abs(delta);
+    const sign = Math.sign(delta);
+
+    for(let i=0;i<abs;i++){
+      const d = sign;
+      const before = s.present;
+      const after = clampPresent(before + d);
+      // If we are at 0 and want to subtract, we still log an OUT with presentAfter=0
+      const actualDelta = after - before;
+
+      const ev = {
+        idx: s.events.length + 1,
+        type: (d >= 0) ? 'IN' : 'OUT',
+        delta: actualDelta, // will be 0 when at 0 and OUT pressed
+        time: t,
+        presentAfter: after
+      };
+      s.events.push(ev);
+
+      // Update aggregates
+      s.present = after;
+      if(ev.type === 'IN') s.inCount += 1;
+      if(ev.type === 'OUT') s.outCount += 1;
+    }
+
+    saveState();
+    renderActive();
+
+    // Focus-free speed feedback
+    toast(`${delta>0?'IN':'OUT'} x${abs} · Anwesend: ${s.present}`);
+  }
+
+  function undoLast(){
+    const s = activeSession();
+    if(!s){ toast('Keine aktive Session.'); return; }
+    const last = s.events.pop();
+    if(!last){ toast('Keine Einträge zum Undo.'); return; }
+
+    // Recompute aggregates robustly
+    recomputeSession(s);
+    saveState();
+    renderActive();
+    toast('Letzter Eintrag entfernt.');
+  }
+
+  function recomputeSession(s){
+    let present = 0, inC = 0, outC = 0;
+    s.events.forEach((ev, i)=>{
+      ev.idx = i+1;
+      if(ev.type==='IN') { inC++; present = clampPresent(present + 1); }
+      else { outC++; present = clampPresent(present - 1); }
+      ev.presentAfter = present;
+      ev.delta = (ev.type==='IN') ? 1 : -1;
+    });
+    // But if an OUT was recorded at 0, the old delta might have been 0. We normalize deltas here.
+    s.present = present;
+    s.inCount = inC;
+    s.outCount = outC;
+  }
+
+  function clearActiveSession(){
+    const s = activeSession();
+    if(!s){ toast('Keine aktive Session.'); return; }
+    if(!confirm(`Aktive Session löschen? (${s.gate}${s.flight ? ' · '+s.flight : ''})`)) return;
+    state.sessions = state.sessions.filter(x => x.id !== s.id);
+    state.activeSessionId = state.sessions.length ? state.sessions[0].id : null;
+    saveState();
+    render();
+    toast('Session gelöscht.');
+  }
+
+  function renameActiveSession(){
+    const s = activeSession();
+    if(!s){ toast('Keine aktive Session.'); return; }
+    const ng = prompt('Neues Gate:', s.gate);
+    if(ng===null) return;
+    const nf = prompt('Neuer Flug (optional):', s.flight || '');
+    if(nf===null) return;
+    s.gate = (ng||'').trim() || s.gate;
+    s.flight = (nf||'').trim();
+    saveState();
+    render();
+    toast('Session aktualisiert.');
+  }
+
+  // --- Export / Import ---
+  function exportCSV({scope}){
+    const del = delimiterIn.value;
+    const esc = (v)=>{
+      if(v===null || v===undefined) return '';
+      const s = String(v);
+      // quote if needed
+      if(s.includes('"') || s.includes('\n') || s.includes('\r') || s.includes(del)){
+        return '"' + s.replaceAll('"','""') + '"';
+      }
+      return s;
+    };
+
+    const rows = [];
+    const header = [
+      'SessionId','Gate','Flug','Datum','Beobachter','SessionNotiz',
+      'Event#','Event','Delta','AnwesendNachher','ZeitLokal','ZeitISO','EpochMs'
+    ];
+    rows.push(header.map(esc).join(del));
+
+    const sessions = (scope==='active')
+      ? (activeSession() ? [activeSession()] : [])
+      : state.sessions;
+
+    if(!sessions.length){ toast('Keine Daten zum Export.'); return; }
+
+    sessions.forEach(s=>{
+      s.events.forEach(ev=>{
+        rows.push([
+          s.id, s.gate, s.flight||'', s.date||'', s.observer||'', s.note||'',
+          ev.idx, ev.type, ev.delta, ev.presentAfter, ev.time.local, ev.time.iso, ev.time.epoch
+        ].map(esc).join(del));
+      });
+
+      // If a session has no events, still export a single line with session metadata
+      if(!s.events.length){
+        rows.push([
+          s.id, s.gate, s.flight||'', s.date||'', s.observer||'', s.note||'',
+          '', '', '', '', '', '', ''
+        ].map(esc).join(del));
+      }
+    });
+
+    const csv = '\ufeff' + rows.join('\n'); // BOM helps Excel interpret UTF-8
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+
+    const s = (scope==='active') ? activeSession() : null;
+    const base = (scope==='active' && s)
+      ? `Gate_${sanitize(s.gate)}${s.flight?('_'+sanitize(s.flight)):''}`
+      : 'BoardingObserver_ALL';
+
+    const stamp = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+    const filename = `${base}_${stamp}.csv`;
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast(`CSV exportiert: ${filename}`);
+  }
+
+  function sanitize(s){
+    return String(s||'').trim().replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/-+/g,'-').replace(/^[-_]+|[-_]+$/g,'');
+  }
+
+  function backupJSON(){
+    const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+    const filename = `BoardingObserver_backup_${stamp}.json`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('Backup gespeichert (JSON).');
+  }
+
+  async function restoreJSON(ev){
+    const file = ev.target.files && ev.target.files[0];
+    if(!file) return;
+    try{
+      const text = await file.text();
+      const obj = JSON.parse(text);
+      if(!obj || !Array.isArray(obj.sessions)) throw new Error('Ungültiges Format');
+      state = obj;
+      // Ensure active id exists
+      if(state.activeSessionId && !state.sessions.some(s=>s.id===state.activeSessionId)){
+        state.activeSessionId = state.sessions.length ? state.sessions[0].id : null;
+      }
+      saveState();
+      render();
+      toast('Restore erfolgreich.');
+    }catch(e){
+      alert('Restore fehlgeschlagen: ' + e.message);
+    }finally{
+      ev.target.value = '';
+    }
+  }
+
+  // --- Rendering ---
+  function render(){
+    // Sessions list
+    sessionsEl.innerHTML = '';
+    if(!state.sessions.length){
+      const div = document.createElement('div');
+      div.className = 'muted';
+      div.textContent = 'Noch keine Sessions. Links Gate eintragen und "Neue Beobachtung" starten.';
+      sessionsEl.appendChild(div);
+    } else {
+      state.sessions.forEach(s=>{
+        const item = document.createElement('div');
+        item.className = 'sessionItem' + (s.id===state.activeSessionId ? ' active' : '');
+        item.addEventListener('click', ()=>{ state.activeSessionId = s.id; saveState(); render(); toast('Aktive Session gewechselt.'); });
+
+        const meta = document.createElement('div');
+        meta.className = 'sessionMeta';
+        const top = document.createElement('div');
+        top.className = 'top';
+        top.textContent = `${s.gate}${s.flight ? ' · ' + s.flight : ''}`;
+        const sub = document.createElement('div');
+        sub.className = 'sub';
+        sub.textContent = `${s.observer ? s.observer + ' · ' : ''}${s.created?.local || ''}`;
+        meta.appendChild(top); meta.appendChild(sub);
+
+        const badge = document.createElement('div');
+        badge.className = 'badge';
+        badge.textContent = String(s.present ?? 0);
+
+        item.appendChild(meta);
+        item.appendChild(badge);
+        sessionsEl.appendChild(item);
+      });
+    }
+
+    // Active
+    renderActive();
+  }
+
+  function renderActive(){
+    const s = activeSession();
+    // Stats
+    statsEl.innerHTML = '';
+    const stat = (value, key)=>{
+      const d = document.createElement('div');
+      d.className = 'stat';
+      d.innerHTML = `<div class="v">${value}</div><div class="k">${key}</div>`;
+      return d;
+    };
+    if(!s){
+      statsEl.appendChild(stat('—', 'Anwesend'));
+      statsEl.appendChild(stat('—', 'IN gesamt'));
+      statsEl.appendChild(stat('—', 'OUT gesamt'));
+      statsEl.appendChild(stat('—', 'Letztes Event'));
+      document.getElementById('paxInBox').textContent='—';
+      document.getElementById('paxOutBox').textContent='—';
+      logBody.innerHTML = `<tr><td colspan="6" class="muted">Keine aktive Session. Links eine neue starten.</td></tr>`;
+      return;
+    }
+
+    const last = s.events.length ? s.events[s.events.length-1].time.local : '—';
+    document.getElementById('paxInBox').childNodes[0].nodeValue = String(s.inCount ?? 0);
+    document.getElementById('paxOutBox').childNodes[0].nodeValue = String(s.outCount ?? 0);
+    statsEl.appendChild(stat(s.present ?? 0, 'Anwesend'));
+    statsEl.appendChild(stat(s.inCount ?? 0, 'IN gesamt'));
+    statsEl.appendChild(stat(s.outCount ?? 0, 'OUT gesamt'));
+    statsEl.appendChild(stat(last, 'Letztes Event'));
+
+    // Log table (show last 200)
+    const max = 200;
+    const slice = s.events.slice(-max);
+    logBody.innerHTML = '';
+    if(!slice.length){
+      logBody.innerHTML = `<tr><td colspan="6" class="muted">Noch keine Events. Mit A (IN) / L (OUT) starten.</td></tr>`;
+      return;
+    }
+
+    slice.forEach(ev=>{
+      const tr = document.createElement('tr');
+      const delta = ev.type==='IN' ? 1 : -1;
+      const deltaTxt = (delta>0?'+':'') + delta;
+      tr.innerHTML = `
+        <td class="mono">${ev.idx}</td>
+        <td>${ev.time.local}</td>
+        <td class="mono muted">${ev.time.iso}</td>
+        <td><b style="color:${ev.type==='IN'?'var(--good)':'var(--bad)'}">${ev.type}</b></td>
+        <td class="right mono">${deltaTxt}</td>
+        <td class="right mono">${ev.presentAfter}</td>
+      `;
+      logBody.appendChild(tr);
+    });
+
+    if(autoscrollIn.value === '1'){
+      // scroll to bottom
+      const container = logBody.parentElement?.parentElement;
+      if(container) container.scrollTop = container.scrollHeight;
+    }
+  }
+
+
+
+  // --- PRO Final: Multitouch + Anti-Fehlklick for bottom counters ---
+  // Accept only real taps (no scroll/wipe), allow two-finger IN+OUT simultaneously.
+  const touchStarts = new Map();
+  const TAP_MOVE_PX = 14;   // slightly tolerant, still blocks scroll
+  const TAP_MAX_MS = 550;   // long press ignored
+  const COOLDOWN_MS = 120;  // prevents accidental double count per side
+  let lastSideExec = { in: 0, out: 0 };
+
+  function flashSide(which){
+    const id = which==='in' ? 'paxInBox' : 'paxOutBox';
+    const box = document.getElementById(id);
+    const cls = which==='in' ? 'flashGood' : 'flashBad';
+    box.classList.remove('flashGood','flashBad');
+    void box.offsetWidth;
+    box.classList.add(cls);
+    setTimeout(()=>box.classList.remove(cls), 180);
+  }
+
+  function sideCooldownOk(which){
+    const now = Date.now();
+    if(now - lastSideExec[which] < COOLDOWN_MS) return false;
+    lastSideExec[which] = now;
+    return true;
+  }
+
+  function onTouchStart(e){
+    for(const t of e.changedTouches){
+      touchStarts.set(t.identifier, { x: t.clientX, y: t.clientY, t: Date.now(), target: e.currentTarget.id });
+    }
+  }
+
+  function onTouchEnd(e){
+    for(const t of e.changedTouches){
+      const start = touchStarts.get(t.identifier);
+      if(!start) continue;
+      touchStarts.delete(t.identifier);
+
+      const dt = Date.now() - start.t;
+      const dx = Math.abs(t.clientX - start.x);
+      const dy = Math.abs(t.clientY - start.y);
+      const moved = Math.max(dx, dy);
+
+      if(dt > TAP_MAX_MS) continue;
+      if(moved > TAP_MOVE_PX) continue;
+
+      if(start.target === 'paxInBox'){
+        if(!sideCooldownOk('in')) continue;
+        addEvent(+getBatch());
+        flashSide('in');
+      } else if(start.target === 'paxOutBox'){
+        if(!sideCooldownOk('out')) continue;
+        addEvent(-getBatch());
+        flashSide('out');
+      }
+    }
+  }
+
+  function onTouchCancel(e){
+    for(const t of e.changedTouches){ touchStarts.delete(t.identifier); }
+  }
+
+  const paxInBox = document.getElementById('paxInBox');
+  const paxOutBox = document.getElementById('paxOutBox');
+
+  // Multitouch-safe handlers
+  paxInBox.addEventListener('touchstart', onTouchStart, {passive:true});
+  paxInBox.addEventListener('touchend', onTouchEnd, {passive:true});
+  paxInBox.addEventListener('touchcancel', onTouchCancel, {passive:true});
+
+  paxOutBox.addEventListener('touchstart', onTouchStart, {passive:true});
+  paxOutBox.addEventListener('touchend', onTouchEnd, {passive:true});
+  paxOutBox.addEventListener('touchcancel', onTouchCancel, {passive:true});
+
+  // Desktop fallback clicks (also used if touch is unavailable)
+  paxInBox.addEventListener('click', ()=>{ if(sideCooldownOk('in')) { addEvent(+getBatch()); flashSide('in'); } });
+  paxOutBox.addEventListener('click', ()=>{ if(sideCooldownOk('out')) { addEvent(-getBatch()); flashSide('out'); } });
+
+  // Small helper: keep counters readable when focusing inputs (avoid overlap with keyboard on mobile)
+  document.addEventListener('focusin', (e)=>{
+    const tag = e.target?.tagName?.toLowerCase();
+    if(tag==='input' || tag==='textarea' || tag==='select'){
+      paxInBox.style.opacity = '0.55';
+      paxOutBox.style.opacity = '0.55';
+    }
+  });
+  document.addEventListener('focusout', ()=>{ paxInBox.style.opacity = '1'; paxOutBox.style.opacity='1'; });
+
+  // Init defaults
+  if(!dateIn.value){
+    const d = new Date();
+    dateIn.value = d.toISOString().slice(0,10);
+  }
+
+  render();
+
+})();
+</script>
+</body>
+</html>
